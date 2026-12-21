@@ -63,6 +63,10 @@ MODES_RECEIVER_SILENCE_WARN_INTERVAL_SECONDS: int = 600
 # ===============================
 DB_MAX_RECONNECT_RETRIES: int = 5  # 最大再接続回数
 DB_RECONNECT_DELAY_SECONDS: float = 5.0  # 再接続遅延（秒）
+# 保存ワーカーが無通信のときに接続維持クエリを送る間隔（秒）
+# 経路上のプロキシが約 60 秒の無通信で接続を切るため、それより短くする
+# （TCP キープアライブはプロキシのアイドル判定に効かない）
+DB_KEEPALIVE_INTERVAL_SECONDS: float = 30.0
 
 # ジョブ管理
 JOB_EXPIRY_SECONDS: int = 30 * 60  # 30分（結果の保持期間）

@@ -614,6 +614,7 @@ class _StoreState:
         self.processed_count = 0
         self.should_stop = False
         self.pending_data: MeasurementData | None = None  # DBエラー時に保持するデータ
+        self.last_db_activity = time.time()  # 最後に DB と通信した時刻（接続維持クエリの判定用）
 
     def reset_errors(self) -> None:
         self.consecutive_errors = 0
@@ -684,7 +685,15 @@ def _process_one_item(
     DBエラー時はデータをペンディングとして保持することでデータロスを防ぐ。
     """
     # ペンディングデータがあれば優先処理（キューから取り出さない）
-    data = state.pending_data if state.pending_data is not None else measurement_queue.get(timeout=1)
+    if state.pending_data is not None:
+        data = state.pending_data
+    else:
+        try:
+            data = measurement_queue.get(timeout=1)
+        except queue.Empty:
+            # 保存するデータが無い間も接続を維持する（失敗時は接続エラーとして呼び出し元で処理）
+            _keepalive_if_idle(state)
+            raise
 
     # INSERT 前にペンディングとして保持
     state.pending_data = data
@@ -694,9 +703,25 @@ def _process_one_item(
 
     # 成功したらペンディングをクリア
     state.pending_data = None
+    state.last_db_activity = time.time()
     my_lib.footprint.update(liveness_file)
     state.reset_errors()
     state.processed_count += 1
+
+
+def _keepalive_if_idle(state: _StoreState) -> None:
+    """無通信が続いている場合に接続維持クエリを送る
+
+    経路上のプロキシによるアイドル切断を防ぐためのもので、liveness ファイルは更新しない
+    （liveness は「観測データを保存できていること」を表すため）。
+    """
+    now = time.time()
+    if now - state.last_db_activity < amdar.constants.DB_KEEPALIVE_INTERVAL_SECONDS:
+        return
+
+    with state.conn.cursor() as cur:
+        cur.execute("SELECT 1")
+    state.last_db_activity = now
 
 
 def _handle_db_error(
@@ -724,6 +749,7 @@ def _handle_db_error(
 
     try:
         state.conn = _attempt_reconnect(db_config)
+        state.last_db_activity = time.time()
         state.reset_errors()
     except (ReconnectError, TerminationRequestedError) as e:
         state.should_stop = True

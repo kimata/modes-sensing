@@ -239,6 +239,57 @@ class TestProcessOneItem:
             database_postgresql._process_one_item(state, measurement_queue, temp_liveness_file)
 
 
+class TestKeepalive:
+    """無通信時の接続維持クエリのテスト"""
+
+    def test_no_query_before_interval(self, temp_liveness_file: pathlib.Path):
+        """無通信が間隔未満なら接続維持クエリを送らない"""
+        mock_conn = MagicMock()
+        state = database_postgresql._StoreState(mock_conn)
+        measurement_queue: multiprocessing.Queue[MeasurementData] = multiprocessing.Queue()
+
+        with pytest.raises(queue.Empty):
+            database_postgresql._process_one_item(state, measurement_queue, temp_liveness_file)
+
+        mock_conn.cursor.assert_not_called()
+
+    def test_query_after_interval_without_liveness_update(self, temp_liveness_file: pathlib.Path):
+        """無通信が間隔を超えたら接続維持クエリを送るが、liveness は更新しない"""
+        mock_conn = MagicMock()
+        state = database_postgresql._StoreState(mock_conn)
+        state.last_db_activity -= database_postgresql.amdar.constants.DB_KEEPALIVE_INTERVAL_SECONDS + 1
+        measurement_queue: multiprocessing.Queue[MeasurementData] = multiprocessing.Queue()
+
+        with patch("my_lib.footprint.update") as mock_footprint, pytest.raises(queue.Empty):
+            database_postgresql._process_one_item(state, measurement_queue, temp_liveness_file)
+
+        cursor = mock_conn.cursor.return_value.__enter__.return_value
+        cursor.execute.assert_called_once_with("SELECT 1")
+        mock_footprint.assert_not_called()
+
+        # 直後の呼び出しでは再送しない
+        with pytest.raises(queue.Empty):
+            database_postgresql._process_one_item(state, measurement_queue, temp_liveness_file)
+        cursor.execute.assert_called_once()
+
+    def test_query_failure_raises_connection_error(self, temp_liveness_file: pathlib.Path):
+        """接続維持クエリの失敗は接続エラーとして伝播し、再接続処理に乗る"""
+        mock_conn = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value.execute.side_effect = psycopg2.OperationalError(
+            "server closed the connection unexpectedly"
+        )
+        state = database_postgresql._StoreState(mock_conn)
+        stale = state.last_db_activity - database_postgresql.amdar.constants.DB_KEEPALIVE_INTERVAL_SECONDS - 1
+        state.last_db_activity = stale
+        measurement_queue: multiprocessing.Queue[MeasurementData] = multiprocessing.Queue()
+
+        with pytest.raises(psycopg2.OperationalError):
+            database_postgresql._process_one_item(state, measurement_queue, temp_liveness_file)
+
+        # 失敗時は通信時刻を進めない（次の周回で再試行して再接続に至る）
+        assert state.last_db_activity == stale
+
+
 class TestErrorHandlers:
     """エラーハンドラのテスト（poison message でワーカーが停止しないこと）"""
 
