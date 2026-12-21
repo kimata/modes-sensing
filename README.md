@@ -144,10 +144,10 @@ liveness:
     schedule:
         daytime:
             start_hour: 7
-            end_hour: 22
-            timeout_sec: 60 # 昼間: 1分タイムアウト
+            end_hour: 21
+            timeout_sec: 180 # 昼間: 実効閾値はこの2倍 (6分)
         nighttime:
-            timeout_sec: 3600 # 夜間: 1時間タイムアウト
+            timeout_sec: 3600 # 夜間: 実効閾値はこの2倍 (2時間)
 
 webapp:
     static_dir_path: frontend/dist

@@ -41,10 +41,10 @@ liveness:
     schedule:
         daytime:
             start_hour: 7
-            end_hour: 22
-            timeout_sec: 60 # 1分以内にデータ受信がなければ異常
+            end_hour: 21
+            timeout_sec: 180 # 実効閾値はこの2倍 (6分)。交通量が少ない時間帯の観測空白を許容
         nighttime:
-            timeout_sec: 3600 # 1時間以内にデータ受信がなければ異常
+            timeout_sec: 3600 # 実効閾値はこの2倍 (2時間)
 
 slack:
     from: ModeS sensing
