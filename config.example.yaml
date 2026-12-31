@@ -40,7 +40,7 @@ liveness:
             # vdl2: /dev/shm/modes-sensing/liveness/vdl2  # decoder.vdl2 設定時のみ
     schedule:
         daytime:
-            start_hour: 7
+            start_hour: 8
             end_hour: 21
             timeout_sec: 180 # 実効閾値はこの2倍 (6分)。交通量が少ない時間帯の観測空白を許容
         nighttime:

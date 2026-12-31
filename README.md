@@ -143,7 +143,7 @@ liveness:
             vdl2: /dev/shm/modes-sensing/liveness/vdl2
     schedule:
         daytime:
-            start_hour: 7
+            start_hour: 8
             end_hour: 21
             timeout_sec: 180 # 昼間: 実効閾値はこの2倍 (6分)
         nighttime:
